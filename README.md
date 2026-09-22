@@ -1,0 +1,45 @@
+# Clear Launcher
+
+A command-line Fabric launcher that runs Minecraft offline, shares modded installs over the LAN, and builds mods, compiled into Rust by a coding agent from a Markdown recipe.
+
+```mermaid
+flowchart LR
+    R[Recipe in Markdown] -->|agent compiles| C[Rust CLI]
+    C -->|install| V[Fabric version + mods]
+    V -->|run --open| H[HTTP share on LAN]
+    H -->|run --connect| F[Friend's synced copy]
+```
+
+To play modded Minecraft together on a LAN, everyone needs the same Minecraft version, Fabric loader and mod jars, byte for byte. In practice someone sends jars over chat and everyone copies them into the right folder by hand. The official launcher is built around a Microsoft account and a GUI. Multi-instance launchers like MultiMC handle separate installs well, but a modpack still moves between machines as an export each person imports, and every mod change means doing it again.
+
+Writing a mod is a separate toolchain: a Gradle and Fabric Loom project whose versions must match the game, then a jar you copy into the install yourself.
+
+Clear Launcher puts both in one CLI and describes every install with a manifest that another machine can reproduce exactly.
+
+## Example
+
+Commands as used in the basic tests and the recipe:
+
+```sh
+clear-launcher install latest --alias test
+clear-launcher create mod test-mod
+clear-launcher run latest --alias test --username testuser --open
+```
+
+On another machine:
+
+```sh
+clear-launcher run --connect 192.168.1.20 --name shared --username friend
+```
+
+## How it works
+
+Installs download the client, libraries and assets from Mojang and Fabric metadata and merge both profiles into one. Each install lives under a version and an alias, so one version can hold several mod setups. Before launch, the launcher writes a manifest with the Minecraft version, Fabric version and an MD5 hash per mod. It then starts `java` with an offline identity, using a client patched so LAN worlds skip online authentication.
+
+With `--open`, a small HTTP server serves the manifest, client jar, profile and mods. With `--connect`, the other machine deletes mods the manifest doesn't list, downloads those whose hash differs, and won't launch until both manifests match.
+
+The Rust code isn't meant to be written by hand. You edit `clear-launcher.recipe.md`, and the `compile` agent skill turns the change into code and commits both together.
+
+## What it doesn't do
+
+It has no Microsoft sign-in, so it can't join online-mode servers. It supports Fabric only and doesn't install Java. The sharing server has no authentication or TLS and listens on `0.0.0.0:7878` by default, so use it only on trusted networks. Launcher paths and the CLI name are fixed at build time from a `settings.yml` that must exist before `cargo build`.
