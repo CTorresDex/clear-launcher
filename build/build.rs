@@ -35,12 +35,18 @@ fn main() {
     println!("cargo:rerun-if-changed={}", settings_path.display());
     println!("cargo:rerun-if-changed={}", mod_scaffolding_path.display());
 
-    let contents = fs::read_to_string(&settings_path)
-        .unwrap_or_else(|error| panic!("failed to read `{}`: {error}", settings_path.display()));
-    let settings: Settings = serde_yaml::from_str(&contents)
-        .unwrap_or_else(|error| panic!("failed to parse `{}`: {error}", settings_path.display()));
-    let source_folder = source_folder.to_string_lossy().into_owned();
-
+    // Release binaries must not depend on the builder's settings or checkout.
+    let (settings, source_folder) = if cfg!(feature = "bundled") {
+        (Settings::default(), String::new())
+    } else {
+        let contents = fs::read_to_string(&settings_path).unwrap_or_else(|error| {
+            panic!("failed to read '{}': {error}", settings_path.display())
+        });
+        let settings: Settings = serde_yaml::from_str(&contents).unwrap_or_else(|error| {
+            panic!("failed to parse '{}': {error}", settings_path.display())
+        });
+        (settings, source_folder.to_string_lossy().into_owned())
+    };
     emit_compile_value("CLEAR_LAUNCHER_SOURCE_FOLDER", &source_folder);
     emit_compile_value(
         "CLEAR_LAUNCHER_CLI_NAME",

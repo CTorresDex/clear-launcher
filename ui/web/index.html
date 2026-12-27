@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clear Launcher</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="icons.js"></script>
+    <script defer src="art.js"></script>
+    <script defer src="commands.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="#bcf665" d="M2 16 32 1 62 16 32 31Z" />
+          <path fill="#72cd47" d="M2 16 32 31V63L2 48Z" />
+          <path fill="#399d50" d="M32 31 62 16V48L32 63Z" />
+          <path fill="#25653e" d="M16 31 32 39V54L16 46Z" />
+          <path fill="#193b36" d="M32 39 48 31V46L32 54Z" />
+          <path fill="#507e37" d="M16 31 32 23 48 31 32 39Z" /></svg
+        ><strong>Clear <span>Launcher</span></strong>
+      </div>
+      <nav aria-label="Secciones" id="nav"></nav>
+      <div id="win"></div>
+    </header>
+    <main>
+      <div id="landscape"><div id="logo" role="img" aria-label="Clear Launcher"></div></div>
+      <div id="screen" hidden></div>
+      <div id="strip"></div>
+    </main>
+    <footer id="bar"></footer>
+    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

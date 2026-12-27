@@ -1,6 +1,16 @@
 # Clear Launcher
 
-A command-line Fabric launcher that runs Minecraft offline, shares modded installs over the LAN, and builds mods, compiled into Rust by a coding agent from a Markdown recipe.
+A desktop and command-line Fabric launcher that runs Minecraft offline, shares modded installs over the LAN, and builds mods, compiled into Rust by a coding agent from a Markdown recipe.
+
+## Windows x64
+
+[Download Clear Launcher](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-Windows-x64.exe) and double-click the EXE. It opens the Spanish desktop interface and runs the included Rust CLI on demand. No checkout, Node.js or Rust installation is required.
+
+The [ZIP](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-Windows-x64.zip) contains the same files. Extract the whole folder. Open **Clear Launcher.exe** for the desktop app or use **clear-launcher.exe** from a terminal.
+
+Both variants use the default data folder `%APPDATA%\clear-launcher`. The single-file download unpacks its program files under `%LOCALAPPDATA%\ClearLauncherUI\releases`. Windows needs .NET Framework 4.8 and Edge WebView2 Runtime. Put the appropriate Java version on PATH to play. Minecraft 26.4.1 requires Java 25. Minecraft and mods are downloaded separately.
+
+See [desktop controls and build instructions](ui/README.md). The existing CLI commands and custom builds still work.
 
 ```mermaid
 flowchart LR
@@ -10,7 +20,7 @@ flowchart LR
     H -->|run --connect| F[Friend's synced copy]
 ```
 
-To play modded Minecraft together on a LAN, everyone needs the same Minecraft version, Fabric loader and mod jars, byte for byte. In practice someone sends jars over chat and everyone copies them into the right folder by hand. The official launcher is built around a Microsoft account and a GUI. Multi-instance launchers like MultiMC handle separate installs well, but a modpack still moves between machines as an export each person imports, and every mod change means doing it again.
+To play modded Minecraft together on a LAN, everyone needs the same Minecraft version, Fabric loader and mod jars, byte for byte. In practice someone sends jars over chat and everyone copies them into the right folder by hand. Multi-instance launchers like MultiMC handle separate installs well, but a modpack still moves between machines as an export each person imports, and every mod change means doing it again.
 
 Writing a mod is a separate toolchain: a Gradle and Fabric Loom project whose versions must match the game, then a jar you copy into the install yourself.
 
@@ -42,4 +52,4 @@ The Rust code isn't meant to be written by hand. You edit `clear-launcher.recipe
 
 ## What it doesn't do
 
-It has no Microsoft sign-in, so it can't join online-mode servers. It supports Fabric only and doesn't install Java. The sharing server has no authentication or TLS and listens on `0.0.0.0:7878` by default, so use it only on trusted networks. Launcher paths and the CLI name are fixed at build time from a `settings.yml` that must exist before `cargo build`.
+It has no Microsoft sign-in, so it can't join online-mode servers. It supports Fabric only and doesn't install Java. The sharing server has no authentication or TLS and listens on `0.0.0.0:7878` by default, so use it only on trusted networks. Custom launcher paths and the CLI name are fixed at build time from a `settings.yml` that must exist for a standard source build before `cargo build`.

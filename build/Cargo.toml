@@ -5,6 +5,9 @@ edition = "2024"
 description = "Offline Minecraft launcher CLI generated from the clear launcher recipe"
 publish = false
 
+[features]
+bundled = []
+
 [dependencies]
 anyhow = "1.0"
 indicatif = "0.17"

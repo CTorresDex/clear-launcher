@@ -1944,6 +1944,22 @@ fn write_mod_project_files(project_dir: &Path, config: &ModProjectConfig) -> Res
     )
 }
 
+#[cfg(feature = "bundled")]
+fn copy_mod_scaffolding(project_dir: &Path) -> Result<()> {
+    const TEMPLATES: &[(&str, &str)] = &[
+        ("MOD.md", include_str!("../../scaffolding/mods/MOD.md")),
+        (
+            ".codex/skills/compile/SKILL.md",
+            include_str!("../../scaffolding/mods/.codex/skills/compile/SKILL.md"),
+        ),
+    ];
+    for (name, contents) in TEMPLATES {
+        write_project_file(&project_dir.join(name), contents)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "bundled"))]
 fn copy_mod_scaffolding(project_dir: &Path) -> Result<()> {
     let scaffolding_dir = Path::new(SOURCE_FOLDER)
         .join("scaffolding")
@@ -1957,6 +1973,7 @@ fn copy_mod_scaffolding(project_dir: &Path) -> Result<()> {
     })
 }
 
+#[cfg(not(feature = "bundled"))]
 fn copy_directory_contents(source_dir: &Path, destination_dir: &Path) -> Result<()> {
     let metadata = fs::metadata(source_dir)
         .with_context(|| format!("failed to inspect `{}`", source_dir.display()))?;
@@ -1994,6 +2011,7 @@ fn copy_directory_contents(source_dir: &Path, destination_dir: &Path) -> Result<
     Ok(())
 }
 
+#[cfg(not(feature = "bundled"))]
 fn copy_symlink_target(source: &Path, destination: &Path) -> Result<()> {
     let metadata = fs::metadata(source)
         .with_context(|| format!("failed to inspect `{}`", source.display()))?;
@@ -2009,6 +2027,7 @@ fn copy_symlink_target(source: &Path, destination: &Path) -> Result<()> {
     }
 }
 
+#[cfg(not(feature = "bundled"))]
 fn copy_file(source: &Path, destination: &Path) -> Result<()> {
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)
@@ -5499,7 +5518,7 @@ mod tests {
     ) -> impl Fn(&str) -> Option<String> + 'a {
         move |key| match key {
             "HOME" => Some(home.display().to_string()),
-            "APPDATA" => Some("C:/Users/Player/AppData/Roaming".to_owned()),
+            "APPDATA" => Some(home.join("AppData/Roaming").display().to_string()),
             "PATH" => path.map(|path| path.display().to_string()),
             _ => None,
         }
@@ -6344,7 +6363,11 @@ mod tests {
 
         let mod_config = fs::read_to_string(mod_dir.join(MOD_CONFIG_FILE_NAME)).unwrap();
         assert!(mod_config.contains("version: 1.3.0"));
-        assert!(mod_config.contains("build: build/libs/cool-blocks-1.3.0.jar"));
+        assert!(
+            mod_config
+                .replace('\\', "/")
+                .contains("build: build/libs/cool-blocks-1.3.0.jar")
+        );
     }
 
     #[test]
@@ -6382,7 +6405,11 @@ mod tests {
         assert_eq!(builder.build_dirs, vec![built.path.clone()]);
         let mod_config = fs::read_to_string(built.path.join(MOD_CONFIG_FILE_NAME)).unwrap();
         assert!(mod_config.contains("version: 1.0.0"));
-        assert!(mod_config.contains("build: build/libs/local-mod-1.0.0.jar"));
+        assert!(
+            mod_config
+                .replace('\\', "/")
+                .contains("build: build/libs/local-mod-1.0.0.jar")
+        );
     }
 
     #[test]
@@ -7358,7 +7385,7 @@ mod tests {
             .position(|argument| argument == "-cp")
             .unwrap()
             + 1;
-        let classpath = &command.args[classpath_index];
+        let classpath = command.args[classpath_index].replace('\\', "/");
         assert!(classpath.contains("org/example/lib/1.0/lib-1.0.jar"));
         assert!(classpath.contains("versions/1.20.4/default/default.jar"));
         let game_dir_index = command
@@ -7367,7 +7394,7 @@ mod tests {
             .position(|argument| argument == "--gameDir")
             .unwrap()
             + 1;
-        assert_eq!(command.args[game_dir_index], path_to_string(&version_dir));
+        assert_eq!(Path::new(&command.args[game_dir_index]), version_dir);
         assert!(version_dir.join(MODS_FOLDER_NAME).is_dir());
     }
 
