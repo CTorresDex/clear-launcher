@@ -48,13 +48,13 @@ cargo build --locked --release --features bundled --manifest-path build/Cargo.to
     --target aarch64-apple-darwin --target x86_64-apple-darwin --target-dir "$out/cargo"
 lipo -create "$out"/cargo/{aarch64,x86_64}-apple-darwin/release/clear-launcher -output "$bin/clear-launcher"
 for exe in "$bin/ClearLauncher" "$bin/clear-launcher"; do
-    lipo -verify_arch arm64 x86_64 "$exe"
+    lipo "$exe" -verify_arch arm64 x86_64
 done
 codesign --force --sign - --timestamp=none "$bin/clear-launcher"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose "$app"
 pkgbuild --analyze --root "$stage/root" "$stage/components.plist"
-plutil -replace 0.BundleIsRelocatable -bool NO "$stage/components.plist"
+/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$stage/components.plist"
 pkgbuild --root "$stage/root" --identifier com.github.ctorresdex.clear-launcher.pkg \
     --version "$version" --component-plist "$stage/components.plist" --install-location / \
     "$out/ClearLauncher-macOS-universal.pkg"

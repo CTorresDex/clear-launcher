@@ -22,7 +22,7 @@ jobs:
       - name: Test the shared interface and Rust CLI
         run: |
           node --test ui/commands.test.cjs
-          cargo test --manifest-path build/Cargo.toml --features bundled --locked
+          MACOSX_DEPLOYMENT_TARGET=13.0 cargo test --release --target aarch64-apple-darwin --target-dir ui/.release/macos/cargo --manifest-path build/Cargo.toml --features bundled --locked
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: ClearLauncher-macOS
@@ -53,7 +53,7 @@ jobs:
           codesign --verify --strict --deep --verbose "$app"
           for binary in "$app"/Contents/MacOS/*; do
             lipo -archs "$binary"
-            lipo -verify_arch arm64 x86_64 "$binary"
+            lipo "$binary" -verify_arch arm64 x86_64
           done
           "$app/Contents/MacOS/clear-launcher" --help
           CLEAR_LAUNCHER_SMOKE=1 "$app/Contents/MacOS/ClearLauncher"
