@@ -1,0 +1,59 @@
+name: Package macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/macos]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Rust targets
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+          rustup default stable
+      - name: Compile universal launcher and create installer
+        run: bash ui/macos/package.sh
+      - name: Test the shared interface and Rust CLI
+        run: |
+          node --test ui/commands.test.cjs
+          cargo test --manifest-path build/Cargo.toml --features bundled --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClearLauncher-macOS
+          if-no-files-found: error
+          path: |
+            ui/.release/macos/ClearLauncher-macOS-universal.pkg
+            ui/.release/macos/ClearLauncher-macOS-universal.zip
+            ui/.release/macos/SHA256SUMS-macOS.txt
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClearLauncher-macOS
+      - name: Install and verify desktop and CLI on this CPU
+        run: |
+          uname -m
+          shasum -a 256 -c SHA256SUMS-macOS.txt
+          app="/Applications/Clear Launcher.app"
+          test ! -e "$app"
+          sudo installer -pkg ClearLauncher-macOS-universal.pkg -target /
+          codesign --verify --strict --deep --verbose "$app"
+          for binary in "$app"/Contents/MacOS/*; do
+            lipo -archs "$binary"
+            lipo -verify_arch arm64 x86_64 "$binary"
+          done
+          "$app/Contents/MacOS/clear-launcher" --help
+          CLEAR_LAUNCHER_SMOKE=1 "$app/Contents/MacOS/ClearLauncher"

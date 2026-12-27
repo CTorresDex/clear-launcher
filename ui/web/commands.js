@@ -8,7 +8,7 @@ function command(action, p = {}) {
   const segment = (v, label) => {
     const s = required(v, label);
     if (/[/\\:*?"<>|]|[. ]$/.test(s) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(s))
-      throw Error('«' + label + '» no es un nombre de archivo válido en Windows.');
+      throw Error('«' + label + '» no es un nombre de archivo válido.');
     return s;
   };
   const version = (v) => {

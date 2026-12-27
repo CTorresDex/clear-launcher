@@ -105,7 +105,8 @@ const tabs = (act, values, current) =>
   '</div>';
 const info = (title, body) =>
   '<div class="info"><strong>' + esc(title) + '</strong><small>' + esc(body) + '</small></div>';
-const send = (type, values = {}) => window.chrome.webview.postMessage({ type, ...values });
+const macBridge = window.webkit?.messageHandlers?.clearLauncher;
+const send = (type, values = {}) => (macBridge ?? window.chrome.webview).postMessage({ type, ...values });
 const load = (key, fallback = '') => localStorage.getItem(key) ?? fallback;
 const save = (key, value) => localStorage.setItem(key, value);
 const navItems = [
@@ -797,7 +798,7 @@ function settings() {
       button('path', 'Quitar', 'Unplug', '', 'unset-path') +
       '</div></div>' +
       note(
-        'La CLI controla el enlace del PATH. Windows puede exigir permisos para crear enlaces simbólicos.',
+        'La CLI controla el enlace del PATH. El sistema puede exigir permisos para crear enlaces simbólicos.',
       ) +
       '<div class="actions">' +
       button('sync', 'Volver a leer carpetas', 'RefreshCw') +
@@ -1154,7 +1155,11 @@ $('#win').innerHTML =
   ib('max', 'Square', 'Maximizar o restaurar') +
   ib('close', 'X', 'Cerrar');
 render();
-if (window.chrome?.webview) {
+if (macBridge) {
+  document.documentElement.classList.add('mac');
+  window.clearReceive = (data) => receive({ data });
+  send('sync');
+} else if (window.chrome?.webview) {
   window.chrome.webview.addEventListener('message', receive);
   send('sync');
 } else toast('Abre Clear Launcher desde Iniciar.cmd para conectar con la CLI.', true);

@@ -898,3 +898,11 @@ section:has(.lan) {
     padding-top: 14px;
   }
 }
+
+/* AppKit provides the title bar, window controls and standard edit menu. */
+.mac #win { display: none; }
+.mac, .mac .play { font-family: -apple-system, system-ui, sans-serif; }
+.mac header { padding-right: 2.3vw; }
+.mac nav { margin-right: 0; }
+.mac body { -webkit-user-select: none; }
+.mac input, .mac #log, .mac .info, .mac .path { -webkit-user-select: text; }
