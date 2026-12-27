@@ -14,9 +14,13 @@ The application has an ad hoc signature. The installer is unsigned and the relea
 
 The [ZIP](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-Windows-x64.zip) contains the same files. Extract the whole folder. Open **Clear Launcher.exe** for the desktop app or use **clear-launcher.exe** from a terminal.
 
-Both variants use the default data folder `%APPDATA%\clear-launcher`. The single-file download unpacks its program files under `%LOCALAPPDATA%\ClearLauncherUI\releases`. Windows needs .NET Framework 4.8 and Edge WebView2 Runtime. Put the appropriate Java version on PATH to play. Minecraft 26.4.1 requires Java 25. Minecraft and mods are downloaded separately.
+Both variants use the default data folder `%APPDATA%\clear-launcher`. The single-file download unpacks its program files under `%LOCALAPPDATA%\ClearLauncherUI\releases`. Windows needs .NET Framework 4.8 and Edge WebView2 Runtime. Minecraft 26.x requires Java 25. Minecraft and mods are downloaded separately.
 
 See [desktop controls and build instructions](ui/README.md). The existing CLI commands and custom builds still work.
+
+## Java selection
+
+Clear Launcher reads the Java major version from the Minecraft profile. It checks `JAVA_HOME`, the executables on `PATH` and common JDK installation folders. It prefers a matching version and falls back to the nearest newer version if needed. It prints the selected Java version and path in **Registro de actividad**. Older profiles can keep using Java 8 if installed. These choices apply only to the game process.
 
 ## Finding a game on your LAN
 

@@ -112,6 +112,8 @@ Alias provide ways to have different setups for the same version
 
 Runs the minecraft game in **offline** mode with the specified username, the version is resolved in the similar way of **install**.
 
+Before starting the JVM for local, shared, remote or test games, select Java from the profile's `javaVersion.majorVersion`. Fall back to the Minecraft version when metadata is missing. Prefer a matching major from JAVA_HOME, PATH and standard JDK directories. Report which runtime was selected. If all installed runtimes are too old, report the required version and stop before invoking Minecraft.
+
 There are two ways to run the game, in local mode with **version** or remote mode with the `--connect` flag.
 
 

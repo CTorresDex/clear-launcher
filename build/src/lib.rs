@@ -1,3 +1,4 @@
+mod java;
 mod lan;
 use anyhow::{Context, Result, bail};
 use indicatif::{ProgressBar, ProgressStyle};
@@ -4102,7 +4103,7 @@ fn fabric_profile_libraries(fabric_profile: &str) -> Result<Vec<MinecraftLibrary
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct JavaLaunchCommand {
-    program: String,
+    required_java: u16,
     args: Vec<String>,
     current_dir: PathBuf,
 }
@@ -4115,11 +4116,12 @@ struct ProcessJavaLauncher;
 
 impl JavaLauncher for ProcessJavaLauncher {
     fn launch(&mut self, command: &JavaLaunchCommand) -> Result<()> {
-        let status = Command::new(&command.program)
+        let program = java::runtime(command.required_java)?;
+        let status = Command::new(&program)
             .args(&command.args)
             .current_dir(&command.current_dir)
             .status()
-            .with_context(|| format!("failed to start `{}`", command.program))?;
+            .with_context(|| format!("failed to start `{}`", program.display()))?;
 
         if !status.success() {
             match status.code() {
@@ -4206,7 +4208,7 @@ fn build_launch_command(
     args.extend(game_args);
 
     Ok(JavaLaunchCommand {
-        program: "java".to_owned(),
+        required_java: version_data.required_java(version_id),
         args,
         current_dir: version_dir.to_path_buf(),
     })
@@ -5275,6 +5277,8 @@ struct MinecraftManifestVersion {
 
 #[derive(Debug, Deserialize)]
 struct MinecraftVersionData {
+    #[serde(rename = "javaVersion")]
+    java_version: Option<JavaVersion>,
     #[serde(default)]
     arguments: Option<MinecraftLaunchArguments>,
     #[serde(rename = "assetIndex")]
@@ -5288,6 +5292,22 @@ struct MinecraftVersionData {
     minecraft_arguments: Option<String>,
     #[serde(rename = "type")]
     version_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct JavaVersion {
+    #[serde(rename = "majorVersion")]
+    major: Option<u16>,
+}
+
+impl MinecraftVersionData {
+    fn required_java(&self, version_id: &str) -> u16 {
+        self.java_version
+            .as_ref()
+            .and_then(|info| info.major)
+            .filter(|v| *v > 0)
+            .unwrap_or_else(|| u16::from(java_release_for_minecraft_version(version_id)))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -7473,7 +7493,7 @@ mod tests {
             }
         );
         let command = launcher.command.unwrap();
-        assert_eq!(command.program, "java");
+        assert_eq!(command.required_java, 17);
         assert_eq!(command.current_dir, version_dir);
         assert!(
             command
