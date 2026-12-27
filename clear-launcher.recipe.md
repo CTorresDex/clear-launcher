@@ -152,7 +152,9 @@ The name of the manifest file normally dont match the --name arg, and that's ok,
 
 **Note:** Open mode is incompatible with remote mode.
 
-When running with the  `--open [host]` flag, the system exposes an http server listening to that specific port, providing all necessary functionalities for other clients to use it with the  `--remote` flag.
+With `--open [host]`, serve files to clients using `--connect`. Preserve manual connections. When a user also provides `--announce {label}`, publish a temporary `_clear-launcher._tcp.local.` mDNS service on eligible LAN interfaces and expose its session metadata at `/session.json`. Follow the launched game's log for LAN world open and close events. Withdraw the service when the game exits.
+
+Implement `discover --json [--watch]` to list neighboring sessions without downloading files. Implement `preview {host:port} --name {name}` to report local mod additions, changes, removals and a review token. With `run --connect` and `--review {token}`, recheck the session, manifest and local mods before and after staging downloads. Replace only managed files, preserve saves and roll back failed updates. Use Quick Play multiplayer when both the profile and published game port allow it. Otherwise start the synchronized client normally.
 
 
 

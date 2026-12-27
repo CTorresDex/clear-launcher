@@ -27,6 +27,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDevelopmentRegion</key><string>es</string>
 <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSBonjourServices</key><array><string>_clear-launcher._tcp</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>Conecta y comparte instalaciones de juego con otros equipos de tu red local.</string>
 </dict></plist>
 PLIST

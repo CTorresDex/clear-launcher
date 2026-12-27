@@ -32,7 +32,7 @@ Para recompilar desde PowerShell en esta carpeta ejecuta `.\build.ps1`. Se desca
 | Versiones | Catálogo de Fabric, filtro, instalación por versión exacta, serie o latest, alias e inicio manual |
 | Mods | Buscar en Modrinth con versiones opcionales, descargar por nombre o versión, listar y quitar mods |
 | Taller | Crear y clonar, compilar con incremento menor o mayor, instalar por alias y probar en una copia local. Selecciona mod.yml para usar la carpeta de trabajo del proyecto |
-| Red LAN | Compartir en una dirección opcional o sincronizar desde un anfitrión con un nombre local |
+| Red LAN | Anunciar la partida, encontrar anfitriones automáticamente, revisar los cambios de mods, unirse o escribir una dirección manual |
 | Ajustes y registro | Configurar o retirar el enlace del PATH, consultar la ayuda, revisar la salida de la CLI |
 
 Para administrar mods la CLI acepta un solo destino. Usa la versión para el perfil default o un alias único para las demás instalaciones. Si hay nombres ambiguos, revisa el destino antes de hacer cambios. La sincronización LAN ejecuta archivos del anfitrión y puede quitar mods locales. Úsala solo con equipos de confianza.

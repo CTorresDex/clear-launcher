@@ -900,9 +900,61 @@ section:has(.lan) {
 }
 
 /* AppKit provides the title bar, window controls and standard edit menu. */
-.mac #win { display: none; }
-.mac, .mac .play { font-family: -apple-system, system-ui, sans-serif; }
-.mac header { padding-right: 2.3vw; }
-.mac nav { margin-right: 0; }
-.mac body { -webkit-user-select: none; }
-.mac input, .mac #log, .mac .info, .mac .path { -webkit-user-select: text; }
+.mac #win {
+  display: none;
+}
+.mac,
+.mac .play {
+  font-family: -apple-system, system-ui, sans-serif;
+}
+.mac header {
+  padding-right: 2.3vw;
+}
+.mac nav {
+  margin-right: 0;
+}
+.mac body {
+  -webkit-user-select: none;
+}
+.mac input,
+.mac #log,
+.mac .info,
+.mac .path {
+  -webkit-user-select: text;
+}
+
+.lan-peer .info small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lan-peer .tag {
+  max-width: 100%;
+  white-space: nowrap;
+}
+.mod-diff {
+  display: grid;
+  gap: 8px;
+  max-height: 150px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.mod-diff details {
+  line-height: 1.6;
+}
+.mod-diff:empty {
+  display: none;
+}
+#nearby .empty {
+  padding: 25px 18px;
+}
+#nearby .empty p {
+  max-width: 490px;
+}
+@media (max-width: 930px) {
+  .lan-peer {
+    flex-wrap: wrap;
+  }
+  .lan-peer .info {
+    min-width: 190px;
+  }
+}

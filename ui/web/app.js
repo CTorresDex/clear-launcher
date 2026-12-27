@@ -106,7 +106,8 @@ const tabs = (act, values, current) =>
 const info = (title, body) =>
   '<div class="info"><strong>' + esc(title) + '</strong><small>' + esc(body) + '</small></div>';
 const macBridge = window.webkit?.messageHandlers?.clearLauncher;
-const send = (type, values = {}) => (macBridge ?? window.chrome.webview).postMessage({ type, ...values });
+const send = (type, values = {}) =>
+  (macBridge ?? window.chrome.webview).postMessage({ type, ...values });
 const load = (key, fallback = '') => localStorage.getItem(key) ?? fallback;
 const save = (key, value) => localStorage.setItem(key, value);
 const navItems = [
@@ -117,6 +118,7 @@ const navItems = [
   ['lan', 'Red LAN', 'Radio'],
 ];
 const titles = {
+  preview: 'Revisando sesión LAN',
   versions: 'Consultando versiones',
   install: 'Instalando Minecraft',
   play: 'Minecraft',
@@ -225,7 +227,7 @@ function updateLog() {
   }
 }
 function run(action, params = {}, done) {
-  const readonly = ['versions', 'search', 'list', '--help'].includes(action);
+  const readonly = ['preview', 'versions', 'search', 'list', '--help'].includes(action);
   if (!state.available) return problem('No se encontró el ejecutable de Clear Launcher.');
   if (writeJob && !readonly) return problem('Espera a que termine la tarea activa o cierra el juego.');
   if (readonly && pending(action)) return problem('La consulta ya está en curso.');
@@ -238,7 +240,10 @@ function run(action, params = {}, done) {
   }
   if (dialogAction !== 'logs') closeDialog();
   const job = { id: ++seq, action, params, done, lines: [], err: '', readonly };
-  if (!readonly) writeJob = job;
+  if (!readonly) {
+    writeJob = job;
+    updateDiscovery();
+  }
   jobs.set(seq, job);
   lastError = '';
   log('\n› clear-launcher ' + args.map((v) => (/\s/.test(v) ? JSON.stringify(v) : v)).join(' '));
@@ -290,6 +295,7 @@ function finish(job, event) {
     job.done?.(job.lines);
   }
   if (page === 'versions' || page === 'mods') renderScreen(true);
+  if (page === 'lan') updateDiscovery();
   renderStrip();
   renderBar();
 }
@@ -318,6 +324,10 @@ function receive({ data: m }) {
   if (m.type === 'error') problem(m.message);
   if (m.type === 'events') {
     for (const item of m.data) {
+      if (item.id === watchId) {
+        discoveryEvent(item);
+        continue;
+      }
       const job = jobs.get(item.id);
       if (!job) continue;
       if (item.code !== undefined) {
@@ -327,7 +337,7 @@ function receive({ data: m }) {
       const line = item.line.replace(/\x1b\[[0-9;]*m/g, '');
       log(line);
       if (item.stderr && line.trim()) job.err = line.replace(/^clear-launcher:\s*/, '');
-      else if (!item.stderr && ['search', 'list', 'versions', 'install'].includes(job.action))
+      else if (!item.stderr && ['preview', 'search', 'list', 'versions', 'install'].includes(job.action))
         job.lines.push(line);
     }
     updateLog();
@@ -402,6 +412,7 @@ function renderStrip() {
 }
 function go(next) {
   closeDialog();
+  if (next !== 'lan') stopDiscovery();
   page = next;
   render();
   $('#screen').scrollTop = 0;
@@ -422,6 +433,7 @@ function renderScreen(preserve = false) {
   const pos = before?.selectionStart;
   const contents = { versions: versionsPage, mods: modsPage, studio: studioPage, lan: lanPage };
   box.innerHTML = '<section>' + contents[page]() + '</section>';
+  updateDiscovery();
   if (preserve) {
     box.scrollTop = old;
     if (before?.name) {
@@ -690,45 +702,233 @@ function studioPage() {
     '</div>'
   );
 }
+let watchId = null;
+let nearby = [];
+let discoveryError = '';
+
+function stopDiscovery() {
+  if (watchId !== null) send('stopDiscovery');
+  watchId = null;
+  nearby = [];
+
+  discoveryError = '';
+}
+
+function updateDiscovery() {
+  const list = $('#nearby');
+  if (!list || !state.available || writeJob) {
+    stopDiscovery();
+    if (list)
+      list.innerHTML = note(
+        writeJob ? 'Cierra la partida o espera a que termine la tarea para buscar.' : 'Falta la CLI.',
+      );
+    return;
+  }
+  if (watchId === null && !discoveryError) {
+    watchId = ++seq;
+    send('run', { id: watchId, args: command('discover') });
+  }
+  list.innerHTML = nearbyRows();
+}
+
+function discoveryEvent(item) {
+  if (item.stderr) {
+    discoveryError = item.line;
+    log(item.line);
+  } else if (item.code !== undefined) {
+    discoveryError = item.error || discoveryError || 'La búsqueda se detuvo.';
+    watchId = null;
+  } else {
+    try {
+      const rows = JSON.parse(item.line);
+      if (Array.isArray(rows)) nearby = rows;
+    } catch {
+      discoveryError = 'Respuesta LAN incompleta. Actualiza la lista.';
+    }
+  }
+  if ($('#nearby')) $('#nearby').innerHTML = nearbyRows();
+}
+
+function nearbyRows() {
+  if (discoveryError) return note(esc(discoveryError) + ' Puedes usar la dirección manual.', true);
+  if (!nearby.length)
+    return empty(
+      'Radio',
+      'Buscando en la red local…',
+      'El anfitrión debe activar «Visible en esta red». Si no aparece, prueba la dirección manual.',
+    );
+  return (
+    '<div class="list">' +
+    nearby
+      .map(({ session: s, host }) => {
+        const canJoin = s.quick && s.gamePort;
+        return (
+          '<div class="item lan-peer">' +
+          icon(s.gamePort ? 'Gamepad2' : 'Package', 24) +
+          info(
+            s.name,
+            'Minecraft ' + s.version + ' · Fabric ' + s.fabric + ' · ' + s.mods + ' mods · ' + host,
+          ) +
+          tag(s.gamePort ? 'Mundo abierto' : 'Solo archivos') +
+          button(
+            'review-peer',
+            canJoin ? 'Unirme' : 'Sincronizar y jugar',
+            canJoin ? 'Play' : 'Download',
+            'primary',
+            s.id,
+            '',
+            pending('preview'),
+          ) +
+          '</div>'
+        );
+      })
+      .join('') +
+    '</div>'
+  );
+}
+
+function reviewPeer(id, alias) {
+  const peer = nearby.find((p) => p.session.id === id);
+  if (!peer) return problem('La sesión ya no está disponible.');
+  const { session, host } = peer;
+  const base =
+    'lan-' +
+    (session.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 32) || 'amigos');
+  let name = alias || base;
+  if (!alias)
+    for (
+      let i = 2;
+      state.games.some(
+        (g) => g.version === session.version && g.alias.toLowerCase() === name.toLowerCase(),
+      );
+      i++
+    )
+      name = base + '-' + i;
+  run('preview', { host, name }, (lines) => {
+    if (page !== 'lan' || lanTab !== 'join') return;
+    let review;
+    try {
+      review = JSON.parse(lines.join(''));
+    } catch {
+      return problem('No se pudo leer el manifiesto.');
+    }
+    const s = review.session;
+    if (
+      s.id !== id ||
+      s.version !== session.version ||
+      s.name !== session.name ||
+      s.fabric !== session.fabric ||
+      s.mods !== session.mods
+    )
+      return problem('El anfitrión cambió. Actualiza la lista y vuelve a intentarlo.');
+    const summary = (label, files) =>
+      files.length
+        ? '<details><summary>' +
+          label +
+          ' (' +
+          files.length +
+          ')</summary>' +
+          files.map(esc).join('<br>') +
+          '</details>'
+        : '';
+    const canJoin = s.quick && s.gamePort;
+    const game = s.gamePort ? host.slice(0, host.lastIndexOf(':') + 1) + s.gamePort : '';
+    form(
+      'reviewed',
+      'Revisar instalación',
+      'Network',
+      info(
+        s.name + ' · ' + host,
+        'Minecraft ' + s.version + ' · Fabric ' + s.fabric + ' · ' + s.mods + ' mods',
+      ) +
+        '<div class="filters">' +
+        info(name, review.exists ? 'Actualizar copia existente' : 'Crear copia nueva') +
+        button('change-alias', 'Cambiar', 'Pencil') +
+        '</div>' +
+        '<div class="mod-diff">' +
+        (summary('Añadir', review.add) +
+          summary('Reemplazar', review.change) +
+          summary('Quitar', review.remove) || 'Sin cambios en los mods') +
+        '</div>' +
+        note(
+          game
+            ? (canJoin ? 'Entrada directa al mundo en ' : 'Conéctate desde Multijugador a ') + esc(game)
+            : 'El mundo aún no está abierto. Se iniciará Minecraft en el menú.',
+        ) +
+        note(
+          'El anfitrión proporciona código ejecutable por HTTP sin autenticar. ' +
+            (review.exists ? 'Se sustituirán el cliente y el perfil de esta copia.' : ''),
+          true,
+        ) +
+        check('trust', 'Confío en este anfitrión y sus archivos'),
+      canJoin ? 'Unirme' : 'Sincronizar y jugar',
+    );
+    const task = $('#task');
+    task.launchOptions = { host, name, user, review: review.review };
+    task.peerId = id;
+    task.elements.trust.required = true;
+  });
+}
+
 function lanPage() {
   const host = lanTab === 'host';
-  return (
-    intro('Red LAN', 'Comparte tu instalación o sincroniza la de otro jugador.') +
+  const header =
+    intro('Red LAN', 'Comparte una instalación o encuentra partidas en tu red.') +
+    '<div class="filters">' +
     tabs(
       'lan-tab',
       [
         ['host', 'Compartir'],
         ['join', 'Conectarse'],
+        ['manual', 'Dirección manual'],
       ],
       lanTab,
     ) +
+    (lanTab === 'join' ? button('rescan', 'Actualizar', 'RefreshCw') : '') +
+    '</div>';
+  if (lanTab === 'join')
+    return header + '<div id="nearby" aria-live="polite">' + nearbyRows() + '</div>';
+  return (
+    header +
     '<div class="lan"><form id="lan" class="panel">' +
     (host
-      ? '<h3>Compartir instalación</h3><div class="pair">' +
+      ? '<div class="pair">' +
         textInput('version', 'Minecraft', 'Versión o latest', current()?.version || 'latest', true) +
         textInput('alias', 'Alias', 'default', gameParams().alias) +
         '</div>' +
-        textInput('host', 'Dirección de escucha', '0.0.0.0:7878')
-      : '<h3>Unirse a otra instalación</h3>' +
+        '<div class="pair">' +
+        textInput(
+          'label',
+          'Nombre visible',
+          'Mi partida',
+          current()?.alias !== 'default' ? current()?.alias || '' : '',
+          false,
+          'maxlength="40"',
+        ) +
+        textInput('host', 'Escuchar en', '0.0.0.0:7878') +
+        '</div>' +
+        check('visible', 'Visible en esta red', true)
+      : '<h3>Conexión manual</h3>' +
         textInput('host', 'Dirección del anfitrión', '192.168.1.20:7878', '', true) +
         textInput('name', 'Nombre de la copia local', 'amigos', '', true)) +
     '<button class="primary">' +
     icon(host ? 'Radio' : 'LogIn') +
     (host ? 'Compartir y jugar' : 'Sincronizar y jugar') +
     '</button></form>' +
-    '<aside class="panel">' +
-    icon(host ? 'Radio' : 'Network', 32) +
-    '<h3>' +
+    '<aside class="panel"><h3>' +
     esc(user) +
     '</h3><p>' +
     (host
-      ? 'Se comparte el cliente, el perfil y los mods durante la partida. Para jugar en el mismo mundo, ábrelo en LAN desde Minecraft.'
-      : 'Se descargará el perfil del anfitrión y se iniciará Minecraft con tu nombre local. El puerto de sincronización predeterminado es 7878.') +
+      ? 'Al compartir, tus amigos podrán sincronizar el perfil y los mods. Después usa «Abrir en LAN» dentro del mundo para que puedan entrar.'
+      : 'Para anfitriones antiguos o redes sin detección automática. El puerto de sincronización predeterminado es 7878.') +
     '</p>' +
     note(
       host
         ? 'El servidor HTTP no usa autenticación ni cifrado. Comparte solo en redes de confianza.'
-        : 'El anfitrión controla los archivos que se ejecutarán. Se eliminarán los mods locales que no figuren en su lista.',
+        : 'La conexión manual descarga el cliente y puede quitar mods de la copia local. Usa un alias nuevo para conservar otra instalación.',
       true,
     ) +
     '</aside></div>'
@@ -1034,6 +1234,26 @@ document.addEventListener('click', (event) => {
       modTab = value;
       go('mods');
       break;
+    case 'rescan':
+      stopDiscovery();
+      updateDiscovery();
+      break;
+    case 'review-peer':
+      reviewPeer(value);
+      break;
+    case 'change-alias': {
+      const task = $('#task'),
+        id = task.peerId;
+      form(
+        'new-alias',
+        'Elegir copia local',
+        'HardDrive',
+        textInput('name', 'Alias', 'amigos', task.launchOptions.name, true),
+        'Revisar cambios',
+      );
+      $('#task').peerId = id;
+      break;
+    }
     case 'lan-tab':
       lanTab = value;
       renderScreen();
@@ -1095,7 +1315,8 @@ document.addEventListener('submit', (e) => {
         '</p>' +
         note(
           share
-            ? 'Tu perfil, cliente y mods quedarán disponibles por HTTP mientras el juego esté abierto.'
+            ? 'Tu perfil, cliente y mods quedarán disponibles por HTTP mientras el juego esté abierto.' +
+                (f.visible ? ' La sesión se anunciará en la red local.' : ' La conexión será manual.')
             : 'Se descargarán y ejecutarán archivos del anfitrión. Los mods locales de esta copia que no coincidan se eliminarán.',
           true,
         ),
@@ -1105,6 +1326,14 @@ document.addEventListener('submit', (e) => {
     return;
   }
   switch (dialogAction) {
+    case 'new-alias':
+      return reviewPeer(e.target.peerId, f.name);
+    case 'reviewed': {
+      const params = e.target.launchOptions;
+      if (!f.trust || !nearby.some((p) => p.session.id === e.target.peerId && p.host === params.host))
+        return problem('Revisa la sesión y el anfitrión.');
+      return run('connect', params);
+    }
     case 'approve-share':
     case 'approve-connect':
       return run(dialogAction === 'approve-share' ? 'share' : 'connect', e.target.launchOptions);

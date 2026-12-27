@@ -57,6 +57,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     private var projects = Set<String>()
     private var jobs = Set<Int>()
     private var writing = false
+    private var discovery: Process?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureMenu()
@@ -89,7 +90,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !jobs.isEmpty else { return .terminateNow }
+        guard !jobs.isEmpty else { stopDiscovery(); return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Todavía hay procesos activos"
         alert.informativeText = "Espera a que termine el juego o la tarea para cerrar Clear Launcher."
@@ -159,6 +160,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
               let request = message.body as? [String:Any], let type = request["type"] as? String else { return }
         switch type {
         case "sync": snapshot()
+        case "stopDiscovery": stopDiscovery()
         case "folder":
             guard let key = request["key"] as? String, let url = folders[key],
                   (try? url.resourceValues(forKeys:[.isDirectoryKey]))?.isDirectory == true else {
@@ -191,14 +193,20 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         send(["type":"events","data":[item]])
     }
 
+    private func stopDiscovery() {
+        if let process = discovery, process.isRunning { process.terminate() }
+        discovery = nil
+    }
+
     private func launch(_ id: Int, _ args: [String], _ cwd: String) {
         let op = args.prefix(2).joined(separator:" ")
-        let readOnly = ["versions","--help","list mods"].contains(op) || op == "search mod"
+        let watch = args == ["discover","--json","--watch"]
+        let readOnly = watch || args.first == "preview" || ["versions","--help","list mods"].contains(op) || op == "search mod"
         func fail(_ message: String) { event(["id":id,"code":-1,"error":message]) }
         let commands = ["versions","run","install","configure-path","unset-path","--help"]
         let modCommands = ["create mod","build mod","install mod","clone mod","test mod",
                            "search mod","download mod","list mods","uninstall mod"]
-        guard let first = args.first, args.count <= 16, commands.contains(first) || modCommands.contains(op),
+        guard let first = args.first, args.count <= 16, watch || first == "preview" || commands.contains(first) || modCommands.contains(op),
               args.allSatisfy({ !$0.isEmpty && $0.count <= 2048 && $0.rangeOfCharacter(from:.controlCharacters) == nil }),
               first != "clone" || (args.count == 3 && !args[2].hasPrefix("-") && !args[2].contains("::"))
         else { return fail("Argumentos no válidos.") }
@@ -220,8 +228,9 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
         process.standardOutput = output
         process.standardError = errors
         process.standardInput = FileHandle.nullDevice
+        if watch { stopDiscovery() }
         do { try process.run() } catch { return fail(error.localizedDescription) }
-        jobs.insert(id)
+        if watch { discovery = process } else { jobs.insert(id) }
         if !readOnly { writing = true }
         let group = DispatchGroup()
         for (pipe,isError) in [(output,false),(errors,true)] {
@@ -239,13 +248,14 @@ final class Launcher: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
                         emit(pending.prefix(upTo:end))
                         pending.removeSubrange(...end)
                     }
-                    if pending.count > 65536 { emit(pending); pending.removeAll() }
+                    if pending.count > 524288 { emit(pending); pending.removeAll() }
                 }
                 if !pending.isEmpty { emit(pending) }
             }
         }
         DispatchQueue.global().async(group:group) { process.waitUntilExit() }
         group.notify(queue:.main) {
+            if self.discovery === process { self.discovery = nil }
             self.jobs.remove(id)
             if !readOnly { self.writing = false }
             self.event(["id":id,"code":process.terminationStatus])

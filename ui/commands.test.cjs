@@ -4,6 +4,27 @@ const assert = require('node:assert/strict');
 const { command, parseCatalog, parseResults } = require('./web/commands.js');
 const user = 'Player_1';
 const cases = [
+  ['discover', {}, ['discover', '--json', '--watch']],
+  [
+    'preview',
+    { host: '192.168.1.4:7878', name: 'coop' },
+    ['preview', '192.168.1.4:7878', '--name', 'coop'],
+  ],
+  [
+    'connect',
+    { host: '192.168.1.4:7878', name: 'coop', user, review: 'digest' },
+    ['run', '--connect', '192.168.1.4:7878', '--name', 'coop', '--username', user, '--review', 'digest'],
+  ],
+  [
+    'share',
+    { version: 'latest', user, visible: true, label: 'Mi partida' },
+    ['run', 'latest', '--username', user, '--open', '--announce', 'Mi partida'],
+  ],
+  [
+    'share',
+    { version: 'latest', user, visible: false, label: 'Mi partida' },
+    ['run', 'latest', '--username', user, '--open'],
+  ],
   ['versions', {}, ['versions']],
   ['install', { version: 'latest' }, ['install', 'latest']],
   ['install', { version: '1.18', alias: 'Mis mods' }, ['install', '1.18', '--alias', 'Mis mods']],

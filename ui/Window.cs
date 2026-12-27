@@ -26,6 +26,7 @@ sealed class Window : Form {
     readonly List<object> queue = new List<object>();
     readonly Timer pump = new Timer { Interval = 80 };
     bool ready, mutating;
+    Process discovery;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     [STAThread] static void Main() {
@@ -70,6 +71,7 @@ sealed class Window : Form {
         };
         FormClosing += delegate(object o, FormClosingEventArgs e) {
             if(jobs.Count>0 && MessageBox.Show("Hay procesos activos. Si cierras la interfaz, perderás el seguimiento de esas tareas. ¿Cerrar de todos modos?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) e.Cancel=true;
+            if (!e.Cancel) StopDiscovery();
         };
     }
     protected override void WndProc(ref Message m) {
@@ -122,6 +124,7 @@ sealed class Window : Form {
                 MaximizedBounds=Screen.FromControl(this).WorkingArea;
                 WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized; break;
             case "sync": Snapshot(); break;
+            case "stopDiscovery": StopDiscovery(); break;
             case "folder":
                 string path;
                 if(!folders.TryGetValue(m.key,out path) || !Directory.Exists(path)) throw new Exception("La carpeta aún no existe.");
@@ -198,11 +201,20 @@ sealed class Window : Form {
     }
     static readonly string[] verbs={"versions","install","run","configure-path","unset-path","--help"};
     static readonly string[] mods={"create mod","build mod","install mod","clone mod","test mod","search mod","download mod","list mods","uninstall mod"};
+    void StopDiscovery() {
+        Process process=discovery;
+        discovery=null;
+        if(process!=null) {
+            try { if (!process.HasExited) process.Kill(); }
+            catch(InvalidOperationException) { }
+        }
+    }
     void StartJob(Request m) {
         string[] a=m.args;
         if(a==null || a.Length<1 || a.Length>16 || a.Any(t=>String.IsNullOrEmpty(t)||t.Length>2048||t.Any(Char.IsControl)))throw new Exception("Parámetros no válidos.");
         string op=String.Join(" ",a.Take(2));
-        if(!verbs.Contains(a[0]) && !mods.Contains(op))throw new Exception("Comando no disponible.");
+        bool watch=a.SequenceEqual(new[]{"discover","--json","--watch"});
+        if(!watch && a[0]!="preview" && !verbs.Contains(a[0]) && !mods.Contains(op))throw new Exception("Comando no disponible.");
         if(!File.Exists(cli))throw new Exception("No se encontró el ejecutable de Rust en "+cli);
         string cwd=repo;
         if(!String.IsNullOrEmpty(m.cwd)){
@@ -210,7 +222,7 @@ sealed class Window : Form {
             cwd=m.cwd;
         }
         if(a[0]=="clone" && (a.Length!=3 || a[2].StartsWith("-") || a[2].Contains("::")))throw new Exception("Usa una URL de Git válida.");
-        bool writes=!(a[0]=="versions"||a[0]=="--help"||op=="list mods"||op=="search mod");
+        bool writes=!(watch||a[0]=="preview"||a[0]=="versions"||a[0]=="--help"||op=="list mods"||op=="search mod");
         if((writes && mutating)||jobs.Contains(m.id)) throw new Exception("Hay otra tarea activa.");
         var start=new ProcessStartInfo(cli,String.Join(" ",a.Select(Quote))){
             UseShellExecute=false,WorkingDirectory=cwd,RedirectStandardOutput=true,RedirectStandardError=true,
@@ -219,8 +231,10 @@ sealed class Window : Form {
         var proc=new Process{StartInfo=start};
         proc.OutputDataReceived+=(s,e)=>Line(m.id,e.Data,false);
         proc.ErrorDataReceived+=(s,e)=>Line(m.id,e.Data,true);
+        if(watch) StopDiscovery();
         proc.Start();
-        jobs.Add(m.id); if(writes)mutating=true;
+        if(watch) discovery=proc;
+        else jobs.Add(m.id); if(writes)mutating=true;
         proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
         System.Threading.Tasks.Task.Run(delegate {
             proc.WaitForExit();
@@ -228,6 +242,7 @@ sealed class Window : Form {
             proc.Dispose();
             if(IsDisposed||!IsHandleCreated)return;
             BeginInvoke((Action)delegate{
+                if(watch && discovery==proc) discovery=null;
                 jobs.Remove(m.id); if(writes)mutating=false;
                 lock(gate)queue.Add(new{id=m.id,code});
             });
@@ -235,6 +250,6 @@ sealed class Window : Form {
     }
     void Line(int id,string line,bool stderr){
         if(line==null)return;
-        lock(gate) queue.Add(new{id,line=line.Length>16000?line.Substring(0,16000):line,stderr});
+        lock(gate) queue.Add(new{id,line=line.Length>524288?line.Substring(0,524288):line,stderr});
     }
 }

@@ -18,6 +18,22 @@ Both variants use the default data folder `%APPDATA%\clear-launcher`. The single
 
 See [desktop controls and build instructions](ui/README.md). The existing CLI commands and custom builds still work.
 
+## Finding a game on your LAN
+
+1. On the host, open **Red LAN → Compartir**, enable **Visible en esta red**, and choose **Compartir y jugar**. Open the world in Minecraft and select **Abrir en LAN**.
+2. On another computer on the same private network, open **Red LAN → Conectarse**. Choose **Unirme** and review the host and local mod changes before confirming. The app suggests a separate profile. Changing the alias to an existing one can replace that installation's client, profile and mods.
+3. If the world is still closed or Quick Play is unavailable, **Sincronizar y jugar** starts the synchronized client. Join via Minecraft's multiplayer screen once the world opens.
+
+Discovery uses mDNS on UDP 5353. The file server defaults to TCP 7878. Minecraft picks its own game port. If multicast is blocked, use **Dirección manual** with the host's file server address. Only use trusted hosts and networks. Shared files can run code on your machine. Neither discovery nor the HTTP service authenticates peers.
+
+```sh
+clear-launcher run latest --open --announce "Amigos" --username Player1
+clear-launcher discover --json --watch
+clear-launcher preview 192.168.1.20:7878 --name lan-amigos
+```
+
+For a reviewed connection pass the returned `review` field as `--review TOKEN` to `run --connect`. If the session, manifest or local mod list changes, preview again. Plain `--open` keeps the original address-only behavior.
+
 ```mermaid
 flowchart LR
     R[Recipe in Markdown] -->|agent compiles| C[Rust CLI]

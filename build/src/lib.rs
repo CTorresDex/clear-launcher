@@ -1,3 +1,4 @@
+mod lan;
 use anyhow::{Context, Result, bail};
 use indicatif::{ProgressBar, ProgressStyle};
 use md5::{Digest, Md5};
@@ -156,6 +157,19 @@ pub fn execute(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<()> {
+    let mut args: Vec<_> = args.into_iter().collect();
+    match args.first().map(String::as_str) {
+        Some("discover") => return lan::discover(&args[1..], stdout),
+        Some("preview") => {
+            return lan::preview(
+                &args[1..],
+                &launcher_root_from_compiled_settings(env_get)?.join(VERSIONS_FOLDER_NAME),
+                stdout,
+            );
+        }
+        _ => {}
+    }
+    let lan_options = lan::options(&mut args)?;
     execute_with_services(
         args,
         cwd,
@@ -172,7 +186,14 @@ pub fn execute(
             )
         },
         |launcher_root, versions_folder, request| {
-            run_minecraft_version_offline(launcher_root, versions_folder, request)
+            run_with_lan(
+                launcher_root,
+                versions_folder,
+                request,
+                &mut HttpDownloader::new(),
+                &mut ProcessJavaLauncher,
+                &lan_options,
+            )
         },
         |launcher_root, config, request| create_mod_project(launcher_root, config, request),
         |launcher_root, config, cwd, request| {
@@ -3181,7 +3202,38 @@ fn run_minecraft_version_offline_with_services(
     downloader: &mut impl Downloader,
     launcher: &mut impl JavaLauncher,
 ) -> Result<LaunchedVersion> {
+    run_with_lan(
+        launcher_root,
+        versions_folder,
+        request,
+        downloader,
+        launcher,
+        &lan::Options::default(),
+    )
+}
+
+fn run_with_lan(
+    launcher_root: &Path,
+    versions_folder: &Path,
+    request: &RunRequest,
+    downloader: &mut impl Downloader,
+    launcher: &mut impl JavaLauncher,
+    opts: &lan::Options,
+) -> Result<LaunchedVersion> {
     validate_username(&request.username)?;
+    if opts.announce.is_some() && request.open.is_none() {
+        bail!("--announce requires --open")
+    }
+    if let Some(token) = opts.review.as_deref() {
+        return lan::join(
+            launcher_root,
+            versions_folder,
+            request,
+            token,
+            downloader,
+            launcher,
+        );
+    }
     if request.connect.is_some() {
         return run_minecraft_version_remote_with_services(
             launcher_root,
@@ -3226,16 +3278,24 @@ fn run_minecraft_version_offline_with_services(
         &mods_dir,
         downloader,
     )?;
-    write_remote_version_manifest(
+    let manifest = write_remote_version_manifest(
         &version_dir,
         install_name,
         &version_id,
         install_name,
         &mods_dir,
     )?;
-    if let Some(open) = request.open.as_deref() {
-        spawn_remote_version_server(open, &version_dir, install_name)?;
-    }
+    let _server = if let Some(open) = request.open.as_deref() {
+        Some(spawn_remote_version_server(
+            open,
+            &version_dir,
+            install_name,
+            opts.announce.as_deref(),
+            &manifest,
+        )?)
+    } else {
+        None
+    };
 
     let command = build_launch_command(
         launcher_root,
@@ -3343,6 +3403,7 @@ fn run_minecraft_version_remote_with_services(
 fn validate_remote_manifest(manifest: &RemoteVersionManifest) -> Result<()> {
     validate_path_segment(&manifest.name, "remote manifest name")?;
     validate_version_token(&manifest.version, "remote manifest version")?;
+    validate_path_segment(&manifest.version, "remote manifest version")?;
     validate_version_token(&manifest.fabric, "remote manifest Fabric version")?;
     for mod_name in manifest.mods.keys() {
         validate_path_segment(mod_name, "remote manifest mod name")?;
@@ -3819,28 +3880,75 @@ fn normalize_socket_address(value: &str) -> String {
     }
 }
 
+struct LanServer {
+    _ad: Option<lan::Ad>,
+    stop: std::sync::mpsc::Sender<()>,
+}
+impl Drop for LanServer {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+    }
+}
 fn spawn_remote_version_server(
     address: &str,
     version_dir: &Path,
     install_name: &str,
-) -> Result<()> {
+    announce: Option<&str>,
+    manifest: &RemoteVersionManifest,
+) -> Result<LanServer> {
     let listener = TcpListener::bind(normalize_socket_address(address))
         .with_context(|| format!("failed to bind remote server at `{address}`"))?;
+    listener.set_nonblocking(true)?;
+    let ad = if let Some(label) = announce {
+        match lan::advertise(
+            listener.local_addr()?,
+            version_dir,
+            install_name,
+            label,
+            manifest,
+        ) {
+            Ok(ad) => Some(ad),
+            Err(e) => {
+                eprintln!("LAN: {e}. Conexión manual disponible.");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let shared = ad.as_ref().map(|a| a.state.clone());
+    let (stop, rx) = std::sync::mpsc::channel();
     let version_dir = version_dir.to_path_buf();
     let install_name = install_name.to_owned();
     thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let _ = handle_remote_version_request(stream, &version_dir, &install_name);
+        while let Err(std::sync::mpsc::TryRecvError::Empty) = rx.try_recv() {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+                    let _ = handle_remote_version_request(
+                        stream,
+                        &version_dir,
+                        &install_name,
+                        shared.as_ref(),
+                    );
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(30))
+                }
+                Err(_) => break,
+            }
         }
     });
-    Ok(())
+    Ok(LanServer { _ad: ad, stop })
 }
 
-// ponytail: tiny stdlib HTTP server; add routing/auth only if remote sharing grows.
 fn handle_remote_version_request(
     mut stream: TcpStream,
     version_dir: &Path,
     install_name: &str,
+    session: Option<&lan::Shared>,
 ) -> Result<()> {
     let mut buffer = [0_u8; 8192];
     let size = stream.read(&mut buffer).context("failed to read request")?;
@@ -3861,6 +3969,12 @@ fn handle_remote_version_request(
     }
 
     let path = raw_path.split('?').next().unwrap_or(raw_path);
+    if path == "/session.json"
+        && let Some(state) = session
+    {
+        let body = serde_json::to_vec(&*state.lock().unwrap())?;
+        return write_http_response(&mut stream, "200 OK", "application/json", &body);
+    }
     let resource = match remote_resource_path(version_dir, install_name, path)? {
         Some(resource) => resource,
         None => {
@@ -5503,7 +5617,7 @@ fn write_usage(cli_name: &str, stdout: &mut impl Write) -> Result<()> {
 
 fn usage_text(cli_name: &str) -> String {
     format!(
-        "Usage: {cli_name} versions\n       {cli_name} install {{version}}|latest [--alias {{alias}}]\n       {cli_name} install mod [name] [--alias {{alias}}]\n       {cli_name} run {{version}} [--alias {{alias}}] [--open [host]] --username {{username}}\n       {cli_name} run --connect {{host}} --name {{name}} --username {{username}}\n       {cli_name} create mod {{name}} [--version {{minecraft-version}}] [--fabric {{fabric-version}}]\n       {cli_name} build mod [name] [--minor] [--major]\n       {cli_name} clone mod {{git-url}}\n       {cli_name} test mod [name]\n       {cli_name} search mod {{term}} [--version {{version-name}}] [--mod-versions]\n       {cli_name} download mod {{mod-name}} [--version {{version-name}}] [--mod-version {{version-name}}]\n       {cli_name} list mods [--version {{version-name}}]\n       {cli_name} uninstall mod {{mod-name}} [--version {{version-name}}]\n       {cli_name} configure-path\n       {cli_name} unset-path\n"
+        "Usage: {cli_name} versions\n       {cli_name} discover --json [--watch]\n       {cli_name} preview {{host:port}} --name {{name}}\n       {cli_name} install {{version}}|latest [--alias {{alias}}]\n       {cli_name} install mod [name] [--alias {{alias}}]\n       {cli_name} run {{version}} [--alias {{alias}}] [--open [host] [--announce {{label}}]] --username {{username}}\n       {cli_name} run --connect {{host}} --name {{name}} --username {{username}} [--review {{token}}]\n       {cli_name} create mod {{name}} [--version {{minecraft-version}}] [--fabric {{fabric-version}}]\n       {cli_name} build mod [name] [--minor] [--major]\n       {cli_name} clone mod {{git-url}}\n       {cli_name} test mod [name]\n       {cli_name} search mod {{term}} [--version {{version-name}}] [--mod-versions]\n       {cli_name} download mod {{mod-name}} [--version {{version-name}}] [--mod-version {{version-name}}]\n       {cli_name} list mods [--version {{version-name}}]\n       {cli_name} uninstall mod {{mod-name}} [--version {{version-name}}]\n       {cli_name} configure-path\n       {cli_name} unset-path\n"
     )
 }
 

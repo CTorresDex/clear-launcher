@@ -36,6 +36,10 @@ function command(action, p = {}) {
     case 'unset-path':
     case '--help':
       return [action];
+    case 'discover':
+      return ['discover', '--json', '--watch'];
+    case 'preview':
+      return ['preview', host(p.host), '--name', segment(p.name, 'Nombre de la copia')];
     case 'install':
       return ['install', version(p.version), ...alias()];
     case 'play':
@@ -46,9 +50,20 @@ function command(action, p = {}) {
         ...alias(),
         ...user(),
         ...(action === 'share' ? ['--open', ...(p.host ? [host(p.host)] : [])] : []),
+        ...(action === 'share' && p.visible
+          ? ['--announce', required(p.label || p.alias || 'Minecraft ' + p.version, 'Nombre visible')]
+          : []),
       ];
     case 'connect':
-      return ['run', '--connect', host(p.host), '--name', segment(p.name, 'Nombre local'), ...user()];
+      return [
+        'run',
+        '--connect',
+        host(p.host),
+        '--name',
+        segment(p.name, 'Nombre local'),
+        ...user(),
+        ...option('review', p.review, (v) => required(v, 'Revisión')),
+      ];
     case 'create':
       return [
         'create',
