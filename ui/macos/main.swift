@@ -27,7 +27,7 @@ private func field(_ url: URL, _ key: String) -> String {
     return value.components(separatedBy: " #")[0].trimmingCharacters(in: CharacterSet(charactersIn: "'"))
 }
 
-private func configureMenu() {
+@MainActor private func configureMenu() {
     let bar = NSMenu()
     func submenu(_ label: String) -> NSMenu {
         let item = NSMenuItem()

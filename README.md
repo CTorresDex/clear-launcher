@@ -2,6 +2,12 @@
 
 A desktop and command-line Fabric launcher that runs Minecraft offline, shares modded installs over the LAN, and builds mods, compiled into Rust by a coding agent from a Markdown recipe.
 
+## macOS 13+ (Apple Silicon and Intel)
+
+[Download the universal installer](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-macOS-universal.pkg) or [get the application ZIP](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-macOS-universal.zip). The app includes the Spanish desktop interface and the Rust CLI. Both use `~/Library/Application Support/clear-launcher`.
+
+The application has an ad hoc signature. The installer is unsigned and the release is not notarized by Apple. Gatekeeper may block it. You need a compatible Java runtime to play. See [Mac installation and build instructions](ui/macos/README.md).
+
 ## Windows x64
 
 [Download Clear Launcher](https://github.com/CTorresDex/clear-launcher/releases/latest/download/ClearLauncher-Windows-x64.exe) and double-click the EXE. It opens the Spanish desktop interface and runs the included Rust CLI on demand. No checkout, Node.js or Rust installation is required.
